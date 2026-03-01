@@ -34,7 +34,7 @@ export default async function EditSubmissionPage({ params }: EditSubmissionPageP
       },
     }),
     prisma.vendor.findMany({
-      select: { id: true, name: true },
+      select: { id: true, name: true, regionsServed: true, storefrontUrl: true },
       orderBy: { name: "asc" },
     }),
   ]);
