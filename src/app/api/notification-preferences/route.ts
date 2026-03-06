@@ -12,7 +12,10 @@ const preferenceTypeSchema = z.enum([
   "FORUM_CATEGORY_THREADS",
   "PROJECT_UPDATES",
   "PROJECT_COMMENTS",
+  "PROJECT_STATUS_CHANGES",
+  "PROJECT_GB_ENDING_SOON",
   "NEW_FOLLOWERS",
+  "WATCHLIST_MATCHES",
 ]);
 
 const updateSchema = z.object({
