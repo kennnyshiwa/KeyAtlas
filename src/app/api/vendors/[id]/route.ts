@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { vendorFormSchema } from "@/lib/validations/vendor";
+import { z } from "zod";
 
 export async function GET(
   _req: NextRequest,
@@ -33,7 +34,18 @@ export async function PUT(
 ) {
   const { id } = await params;
   const session = await auth();
-  if (!session?.user || session.user.role !== "ADMIN") {
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  const isAdmin = session.user.role === "ADMIN";
+  const vendor = await prisma.vendor.findUnique({ where: { id }, select: { ownerId: true } });
+  if (!vendor) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const isOwner = vendor.ownerId === session.user.id;
+  if (!isAdmin && !isOwner) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
@@ -47,25 +59,41 @@ export async function PUT(
     );
   }
 
-  const slugConflict = await prisma.vendor.findFirst({
-    where: { slug: result.data.slug, NOT: { id } },
-  });
-  if (slugConflict) {
-    return NextResponse.json(
-      { error: "A vendor with this slug already exists" },
-      { status: 409 }
-    );
+  // Owners can't change slug or owner (admin only)
+  const updateData: Record<string, unknown> = {
+    name: result.data.name,
+    logo: result.data.logo || null,
+    description: result.data.description || null,
+    storefrontUrl: result.data.storefrontUrl || null,
+    verified: result.data.verified,
+    regionsServed: result.data.regionsServed,
+  };
+
+  if (isAdmin) {
+    updateData.slug = result.data.slug;
+
+    // Allow admin to set/clear owner
+    if ("ownerId" in body) {
+      updateData.ownerId = body.ownerId || null;
+    }
+
+    const slugConflict = await prisma.vendor.findFirst({
+      where: { slug: result.data.slug, NOT: { id } },
+    });
+    if (slugConflict) {
+      return NextResponse.json(
+        { error: "A vendor with this slug already exists" },
+        { status: 409 }
+      );
+    }
   }
 
-  const vendor = await prisma.vendor.update({
+  const updated = await prisma.vendor.update({
     where: { id },
-    data: {
-      ...result.data,
-      storefrontUrl: result.data.storefrontUrl || null,
-    },
+    data: updateData,
   });
 
-  return NextResponse.json(vendor);
+  return NextResponse.json(updated);
 }
 
 export async function DELETE(
