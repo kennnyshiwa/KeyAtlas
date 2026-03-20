@@ -11,6 +11,7 @@ import { ImageUpload } from "@/components/shared/image-upload";
 import { generateSlug } from "@/lib/utils";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { OwnerPicker } from "@/components/admin/owner-picker";
 import type { VendorFormData } from "@/lib/validations/vendor";
 
 interface VendorFormProps {
@@ -23,14 +24,18 @@ interface VendorFormProps {
     storefrontUrl: string | null;
     verified: boolean;
     regionsServed: string[];
+    ownerId?: string | null;
+    owner?: { username: string | null; name: string | null } | null;
   };
+  isAdmin?: boolean;
 }
 
-export function VendorForm({ vendor }: VendorFormProps) {
+export function VendorForm({ vendor, isAdmin }: VendorFormProps) {
   const router = useRouter();
   const isEditing = !!vendor;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [regionInput, setRegionInput] = useState("");
+  const [ownerId, setOwnerId] = useState<string | null>(vendor?.ownerId ?? null);
 
   const [formData, setFormData] = useState<VendorFormData>({
     name: vendor?.name ?? "",
@@ -84,7 +89,7 @@ export function VendorForm({ vendor }: VendorFormProps) {
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, ...(isAdmin ? { ownerId } : {}) }),
       });
 
       if (!res.ok) {
@@ -214,6 +219,14 @@ export function VendorForm({ vendor }: VendorFormProps) {
           )}
         </CardContent>
       </Card>
+
+      {isAdmin && (
+        <OwnerPicker
+          ownerId={ownerId}
+          ownerName={vendor?.owner?.username || vendor?.owner?.name}
+          onChange={setOwnerId}
+        />
+      )}
 
       <div className="flex justify-end gap-3">
         <Button
