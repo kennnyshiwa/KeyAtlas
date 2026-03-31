@@ -36,9 +36,12 @@ interface TagTrendsChartProps {
 }
 
 export function TagTrendsChart({ data }: TagTrendsChartProps) {
-  // Exclude noisy tags
-  const excluded = new Set(["geekhack", "enriched"]);
-  const filtered = data.filter((d) => !excluded.has(d.tag.toLowerCase()));
+  // Exclude noisy/meta tags and profile tags (shown in separate chart)
+  const excluded = new Set(["geekhack", "enriched", "ic", "imported"]);
+  const filtered = data.filter(
+    (d) =>
+      !excluded.has(d.tag.toLowerCase()) && !d.tag.endsWith("-profile")
+  );
 
   // Find top 10 tags by total count across all years
   const tagTotals = new Map<string, number>();
@@ -69,11 +72,11 @@ export function TagTrendsChart({ data }: TagTrendsChartProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tag &amp; Material Trends</CardTitle>
+        <CardTitle>Material &amp; Manufacturer Trends</CardTitle>
       </CardHeader>
       <CardContent>
         <p className="text-sm text-muted-foreground mb-4">
-          Top 10 tags by usage over time (excluding generic tags)
+          Top materials and manufacturers by usage over time
         </p>
         <div className="h-[400px]">
           <ResponsiveContainer width="100%" height="100%">
