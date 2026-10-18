@@ -124,3 +124,27 @@ describe("enrichProject icDate fallback", () => {
     expect(result.projectUpdate.icDate).toBeUndefined();
   });
 });
+
+describe("enrichProject slash-date ranges", () => {
+  it("parses unambiguous day-first dates without JavaScript month rollover", () => {
+    const result = enrichProject(
+      makeProject({ status: "GROUP_BUY" }),
+      makeThread("GB Date: 28/10/2026 - 28/11/2026", "Sat, 17 October 2026, 08:01:00 PM"),
+      vendorLookups
+    );
+
+    expect(result.projectUpdate.gbStartDate).toEqual(new Date(2026, 9, 28));
+    expect(result.projectUpdate.gbEndDate).toEqual(new Date(2026, 10, 28));
+  });
+
+  it("preserves month-first parsing when the slash date is ambiguous", () => {
+    const result = enrichProject(
+      makeProject({ status: "GROUP_BUY" }),
+      makeThread("GB Date: 10/11/2026 - 11/12/2026", "Sat, 17 October 2026, 08:01:00 PM"),
+      vendorLookups
+    );
+
+    expect(result.projectUpdate.gbStartDate).toEqual(new Date(2026, 9, 11));
+    expect(result.projectUpdate.gbEndDate).toEqual(new Date(2026, 10, 12));
+  });
+});
