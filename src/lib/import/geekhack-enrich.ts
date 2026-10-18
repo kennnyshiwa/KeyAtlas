@@ -654,11 +654,25 @@ function parseNaturalDate(str: string, inferYear?: number): Date | null {
     if (!isNaN(d.getTime())) return d;
   }
 
-  // "MM/DD/YYYY"
+  // "MM/DD/YYYY" or unambiguous "DD/MM/YYYY". Preserve the historical
+  // month-first interpretation when both components are 12 or lower.
   const slashed = cleaned.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (slashed) {
-    const d = new Date(parseInt(slashed[3]), parseInt(slashed[1]) - 1, parseInt(slashed[2]));
-    if (!isNaN(d.getTime())) return d;
+    const first = parseInt(slashed[1]);
+    const second = parseInt(slashed[2]);
+    const year = parseInt(slashed[3]);
+    const month = first > 12 ? second : first;
+    const day = first > 12 ? first : second;
+    const d = new Date(year, month - 1, day);
+    if (
+      month >= 1 &&
+      month <= 12 &&
+      d.getFullYear() === year &&
+      d.getMonth() === month - 1 &&
+      d.getDate() === day
+    ) {
+      return d;
+    }
   }
 
   // --- No year found — try "Month Day" or "Day Month" with inferred year ---
