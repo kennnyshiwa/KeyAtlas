@@ -8,6 +8,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Auth.js uses Next subpaths resolved by the bundler, not native Node ESM.
+    server: { deps: { inline: ["next-auth"] } },
     include: ["src/**/*.test.ts"],
   },
 });
