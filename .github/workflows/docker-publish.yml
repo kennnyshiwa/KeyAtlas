@@ -2,7 +2,7 @@ name: Build and Publish Docker Image
 
 on:
   push:
-    branches: [main]
+    branches: [main, "security/**"]
   workflow_dispatch:
     inputs:
       deploy:
@@ -54,7 +54,7 @@ jobs:
         with:
           images: ${{ steps.image.outputs.image }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-
 
       - name: Build and push
