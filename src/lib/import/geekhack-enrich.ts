@@ -221,6 +221,8 @@ export function buildVendorLookups(vendors: VendorRecord[]) {
   const byDomain = new Map<string, VendorRecord>();
 
   for (const v of vendors) {
+    // Placeholder rows (e.g. a "TBD" vendor) must never match post text.
+    if (isPlaceholderVendorName(v.name)) continue;
     byNameLower.set(v.name.toLowerCase(), v);
   }
 
@@ -309,6 +311,20 @@ function extractUrlsFromText(text: string): string[] {
 }
 
 /**
+ * Names that fill a vendor slot without naming a vendor: "TBD", "others TBD",
+ * "N/A", or another region label ("SEA:", "UK") from an unfilled list.
+ */
+export function isPlaceholderVendorName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed || /[:：]$/.test(trimmed)) return true;
+  if (/^(?:others?\s+)?(?:tbd|tba|tbc|n\/?a|none|unknown|(?:coming\s+)?soon)[.!]?$/i.test(trimmed)) return true;
+  return Object.values(REGION_PATTERNS).some((pattern) => {
+    const m = trimmed.match(pattern);
+    return m !== null && m[0].length === trimmed.length;
+  });
+}
+
+/**
  * Parse structured vendor lists commonly found in Geekhack posts.
  * Format: "- Region: VendorName" or "Region — VendorName" per line.
  * 
@@ -328,7 +344,9 @@ function parseStructuredVendorList(text: string): Array<{ vendorName: string; re
   const section = text.slice(sectionStart, sectionStart + 2000);
 
   // Match lines like "- Region: VendorName"
-  const linePattern = /^[-–—•*]?\s*(.+?)\s*[:：]\s*(.+?)$/gm;
+  // Horizontal whitespace only: "\s" would let an empty "CN:" slot swallow
+  // the newline and capture the next region label ("SEA:") as its vendor.
+  const linePattern = /^[ \t]*[-–—•*]?[ \t]*(.+?)[ \t]*[:：][ \t]*(.+?)[ \t]*$/gm;
 
   for (const m of section.matchAll(linePattern)) {
     const regionText = m[1].trim();
@@ -336,6 +354,7 @@ function parseStructuredVendorList(text: string): Array<{ vendorName: string; re
 
     // Skip obvious non-vendor lines
     if (vendorName.length > 40 || vendorName.includes("http") || regionText.length > 50) continue;
+    if (isPlaceholderVendorName(vendorName)) continue;
 
     // REQUIRE the left side to match a known region — this is the key filter
     let region: string | null = null;
