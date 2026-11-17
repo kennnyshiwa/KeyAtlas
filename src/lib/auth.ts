@@ -170,6 +170,10 @@ if (process.env.AUTH_DISCORD_ID && process.env.AUTH_DISCORD_SECRET) {
     Discord({
       clientId: process.env.AUTH_DISCORD_ID,
       clientSecret: process.env.AUTH_DISCORD_SECRET,
+      // Discord now returns an RFC 9207 `iss` parameter on the OAuth callback.
+      // Auth.js validates it against the provider issuer, which otherwise
+      // defaults to https://authjs.dev and rejects every Discord sign-in.
+      issuer: "https://discord.com",
     })
   );
 } else {
