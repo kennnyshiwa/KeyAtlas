@@ -43,14 +43,21 @@ export async function GET(req: NextRequest) {
     ? Number(searchParams.get("minTopicIdExclusive"))
     : undefined;
 
+  // Exact allowlist supports a targeted retry without importing other discoveries.
+  const topicIdsParam = searchParams.get("topicIds");
+  const topicIds = topicIdsParam === null ? undefined : topicIdsParam.split(",").map((id) => id.trim());
+  if (topicIds?.some((id) => !/^\d+$/.test(id))) {
+    return NextResponse.json({ error: "topicIds must be a comma-separated list of numeric topic IDs" }, { status: 400 });
+  }
+
   console.log(
-    `[cron/geekhack-scan] Triggered — starting auto-import (maxImports=${maxImports ?? "∞"}, maxPages=${maxPages ?? 3}, minTopicIdExclusive=${minTopicIdExclusive ?? "latest-imported"})`
+    `[cron/geekhack-scan] Triggered — starting auto-import (maxImports=${maxImports ?? "∞"}, maxPages=${maxPages ?? 3}, minTopicIdExclusive=${minTopicIdExclusive ?? "none"})`
   );
 
   const startedAt = Date.now();
 
   try {
-    const summary = await runGeekhackAutoImport({ maxImports, maxPages, minTopicIdExclusive });
+    const summary = await runGeekhackAutoImport({ maxImports, maxPages, minTopicIdExclusive, topicIds });
 
     const durationMs = Date.now() - startedAt;
 
