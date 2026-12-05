@@ -336,27 +336,6 @@ async function uniqueSlug(base: string): Promise<string> {
 
 // ── Dedup helpers ─────────────────────────────────────────────────────────────
 
-/** Normalised Geekhack topic URL: always ?topic=NNNN.0 */
-async function getLatestImportedGeekhackTopicId(): Promise<number> {
-  const links = await prisma.projectLink.findMany({
-    where: { type: "GEEKHACK" },
-    select: { url: true },
-  });
-
-  let maxTopicId = 0;
-  for (const link of links) {
-    const topicId = extractGeekhackTopicIdFromUrl(link.url);
-    if (!topicId) continue;
-
-    const parsed = Number(topicId);
-    if (Number.isFinite(parsed) && parsed > maxTopicId) {
-      maxTopicId = parsed;
-    }
-  }
-
-  return maxTopicId;
-}
-
 async function findProjectByGeekhackTopicId(topicId: string): Promise<{ id: string; title: string } | null> {
   const existing = await prisma.projectLink.findFirst({
     where: {
@@ -1157,8 +1136,10 @@ export async function runGeekhackAutoImport(opts?: {
   maxImports?: number;
   /** Max board listing pages to scan per board (default 3). */
   maxPages?: number;
-  /** Only consider topic IDs newer than this. Default: current latest imported Geekhack topic. */
+  /** Optional explicit cutoff for manual scans. Default: evaluate every discovered topic. */
   minTopicIdExclusive?: number;
+  /** Optional exact topic allowlist for targeted imports; discovery and dedup still apply. */
+  topicIds?: string[];
 }): Promise<AutoImportSummary> {
   // Prevent concurrent runs — lock auto-expires after LOCK_TTL_MS to avoid stuck state
   const now = Date.now();
@@ -1171,12 +1152,15 @@ export async function runGeekhackAutoImport(opts?: {
 
   const maxImports = opts?.maxImports ?? Infinity;
   const maxPages = opts?.maxPages ?? 3;
-  const minTopicIdExclusive = opts?.minTopicIdExclusive ?? (await getLatestImportedGeekhackTopicId());
+  // Topic IDs reflect creation, not approval/publication order. A high-water mark
+  // permanently loses delayed approvals. Bound discovery with maxPages instead,
+  // and let the per-topic URL/lineage checks decide what is already imported.
+  const minTopicIdExclusive = opts?.minTopicIdExclusive ?? 0;
   const creatorId =
     process.env.GEEKHACK_IMPORT_USER_ID ?? "cmlwzwwpn000001qpgnkb363r";
 
   try {
-    return await _doImport(maxImports, maxPages, creatorId, minTopicIdExclusive);
+    return await _doImport(maxImports, maxPages, creatorId, minTopicIdExclusive, opts?.topicIds);
   } finally {
     _runningUntil = 0;
   }
@@ -1186,7 +1170,8 @@ async function _doImport(
   maxImports: number,
   maxPages: number,
   creatorId: string,
-  minTopicIdExclusive: number
+  minTopicIdExclusive: number,
+  topicIds?: string[]
 ): Promise<AutoImportSummary> {
   const summary: AutoImportSummary = {
     scanned: 0,
@@ -1239,16 +1224,19 @@ async function _doImport(
     }
   }
 
-  const filteredWork = minTopicIdExclusive > 0
-    ? allWork.filter(({ entry }) => Number(entry.topicId) > minTopicIdExclusive)
-    : allWork;
+  const allowedTopicIds = topicIds ? new Set(topicIds) : null;
+  const filteredWork = allWork.filter(({ entry }) =>
+    (minTopicIdExclusive <= 0 || Number(entry.topicId) > minTopicIdExclusive) &&
+    (!allowedTopicIds || allowedTopicIds.has(entry.topicId))
+  );
 
   summary.scanned = filteredWork.length;
   console.log(
     `[geekhack-auto-import] Total unique topics to evaluate: ${summary.scanned}` +
       (minTopicIdExclusive > 0
-        ? ` (recent-only, topicId > ${minTopicIdExclusive}; filtered out ${allWork.length - filteredWork.length} older topics)`
-        : "")
+        ? ` (explicit topicId > ${minTopicIdExclusive})`
+        : "") +
+      (allowedTopicIds ? ` (explicit allowlist: ${[...allowedTopicIds].join(",")})` : "")
   );
 
   // ── Process topics one at a time with rate-limiting ───────────────────────
