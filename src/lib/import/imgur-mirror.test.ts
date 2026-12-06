@@ -74,6 +74,20 @@ afterEach(() => {
 });
 
 describe("Geekhack/import image mirroring helpers", () => {
+  it("mirrors direct ImgBB CDN images but not viewer/album/lookalike URLs", async () => {
+    const source = "https://i.ibb.co/RGCZzbww/NEX-1.jpg";
+    expect(isMirrorableImportImageUrl(source)).toBe(true);
+    for (const url of ["https://ibb.co/RGCZzbww", "https://ibb.co/album/abc", "https://i.ibb.co.evil.test/a.jpg", "ftp://i.ibb.co/a.jpg", "https://i.ibb.co/viewer"]) {
+      expect(isMirrorableImportImageUrl(url)).toBe(false);
+    }
+    m.safeFetch.mockResolvedValue(imageResponse(PNG_BYTES));
+    const result = await mirrorImportMedia(`<p>Design Philosophy</p><a href="${source}"><img src="${source}"></a>`, [{ url: source }], "creator");
+    expect(m.safeFetch).toHaveBeenCalledTimes(1);
+    expect(result.images[0].url).toBe("https://images.test/mirrored.png");
+    expect(result.description).toContain("Design Philosophy");
+    expect(result.description).not.toContain("i.ibb.co");
+  });
+
   it("detects Geekhack attachment images but not thread links", () => {
     expect(isGeekhackImageUrl("https://geekhack.org/index.php?action=dlattach;topic=126619.0;attach=316873;image")).toBe(true);
     expect(isMirrorableImportImageUrl("https://cdn.geekhack.org/attachments/ocean-spirit-render-jpg.12345/")).toBe(true);
@@ -607,3 +621,15 @@ describe("mirrorImportMedia gallery concurrency", () => {
 function urls4() {
   return [1, 2, 3, 4].map((i) => ({ url: `https://i.postimg.cc/x${i}/img.png` }));
 }
+
+
+it("stores converted ImgBB PNG with WebP extension matching the bytes and MIME", async () => {
+  const { default: sharp } = await import("sharp");
+  const png = await sharp({ create: { width: 5, height: 5, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 0.5 } } }).png().toBuffer();
+  const body = Buffer.concat([png, Buffer.alloc(1_000_000)]);
+  m.safeFetch.mockResolvedValue(imageResponse(body));
+  await mirrorImportImageUrlToLocal("https://i.ibb.co/example/transparent.png", "test-user");
+  expect(m.upload).toHaveBeenCalledOnce();
+  expect(m.upload.mock.calls[0][1]).toMatch(/transparent\.webp$/);
+  expect(m.upload.mock.calls[0][2]).toBe("image/webp");
+});

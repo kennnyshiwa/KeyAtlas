@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { prepareImportedImgBBImage } from "./imgbb-image";
 import path from "path";
 import { safeFetch } from "@/lib/security/ssrf-guard";
 import { validateImageBuffer } from "@/lib/security/upload-validation";
@@ -34,13 +35,14 @@ export const IMPORT_MIRROR_BUDGET_EXHAUSTED = "import mirror budget exhausted";
 /** Don't start a fetch with less than this much budget left. */
 const MIN_IMPORT_FETCH_MS = 1_000;
 
-export type MirrorableImageSource = "imgur" | "geekhack" | "drop" | "postimg";
+export type MirrorableImageSource = "imgur" | "geekhack" | "drop" | "postimg" | "imgbb";
 
 const REMOTE_IMAGE_TIMEOUT_MS_BY_SOURCE: Record<MirrorableImageSource, number> = {
   imgur: REMOTE_IMAGE_TIMEOUT_MS,
   geekhack: REMOTE_IMAGE_TIMEOUT_MS,
   drop: REMOTE_IMAGE_TIMEOUT_MS,
   postimg: SLOW_HOST_REMOTE_IMAGE_TIMEOUT_MS,
+  imgbb: SLOW_HOST_REMOTE_IMAGE_TIMEOUT_MS,
 };
 
 export function getMirrorTimeoutMs(source: MirrorableImageSource): number {
@@ -228,6 +230,9 @@ export function classifyMirrorableImageUrl(input: string): MirrorableImageSource
 
   try {
     const parsed = new URL(decoded);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    // Only the direct image CDN, never ImgBB viewer/album pages.
+    if (parsed.hostname.toLowerCase() === "i.ibb.co" && /\.(?:jpe?g|png|gif|webp|avif)$/i.test(parsed.pathname)) return "imgbb";
     if (isImgurHostname(parsed.hostname)) return "imgur";
     if (isGeekhackImageUrlObject(parsed)) return "geekhack";
     if (isDropImageUrlObject(parsed)) return "drop";
@@ -301,7 +306,7 @@ function getFilenameHint(sourceUrl: URL, ext: string, source: MirrorableImageSou
 
   const clean = base.replace(/[^a-zA-Z0-9._-]/g, "");
   if (!clean) return `${source}-${attachId ?? crypto.randomUUID()}${ext}`;
-  if (path.extname(clean)) return clean;
+  if (path.extname(clean)) return `${clean.slice(0, -path.extname(clean).length)}${ext}`;
   return `${clean}${ext}`;
 }
 
@@ -376,11 +381,16 @@ export async function mirrorImportImageUrlToLocal(
     return existing.url;
   }
 
-  const ext = MIME_TO_EXT[validation.detectedMime] ?? ".jpg";
+  // ImgBB originals can be 15 MB each. Store bounded, orientation-corrected
+  // display copies instead of making every browser/phone fetch the originals.
+  const prepared = source === "imgbb"
+    ? await prepareImportedImgBBImage(bytes, validation.detectedMime)
+    : { bytes, contentType: validation.detectedMime };
+  const ext = MIME_TO_EXT[prepared.contentType] ?? ".jpg";
   const filename = `${crypto.randomUUID()}-${getFilenameHint(parsed, ext, source)}`;
 
   const storage = getStorageProvider();
-  const url = await storage.upload(bytes, filename, validation.detectedMime, {
+  const url = await storage.upload(prepared.bytes, filename, prepared.contentType, {
     userId,
     originalFilename: path.basename(parsed.pathname || filename),
   });
@@ -393,8 +403,8 @@ export async function mirrorImportImageUrlToLocal(
       data: {
         sha256,
         url,
-        bytes: bytes.length,
-        contentType: validation.detectedMime,
+        bytes: prepared.bytes.length,
+        contentType: prepared.contentType,
         uploaderId: userId,
       },
     });
