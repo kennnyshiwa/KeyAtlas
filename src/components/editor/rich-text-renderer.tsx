@@ -214,7 +214,7 @@ export function RichTextRenderer({ content, className, style, unstyled }: RichTe
   return (
     <div
       ref={containerRef}
-      className={`${baseClass} ${className ?? ""}`.trim()}
+      className={`ka-rich-content ${baseClass} ${className ?? ""}`.trim()}
       style={style}
       dangerouslySetInnerHTML={{ __html: clean }}
     />
