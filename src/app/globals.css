@@ -196,3 +196,12 @@
     border-left: 2px solid var(--border);
   }
 }
+
+/* Imported posts may contain long URLs and fixed-width forum video wrappers. */
+.ka-rich-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ka-rich-content :where(div, figure, img) {
+  max-width: 100% !important;
+}
