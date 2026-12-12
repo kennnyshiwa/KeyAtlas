@@ -43,7 +43,7 @@ beforeEach(() => {
     const id = exact?.match(/topic=(\d+)/)?.[1];
     return id && importedIds.has(id) ? { id: `link-${id}` } : null;
   });
-  mocks.scan.mockImplementation(async (boardId: number) => boardId === 70 ? [benthic, newer] : [benthic]);
+  mocks.scan.mockImplementation(async (boardId: number) => boardId === 132 ? [benthic, newer] : [benthic]);
   mocks.fetchThread.mockResolvedValue({ topicId: benthic.topicId, title: benthic.title, op: { contentHtml: `<p>${body}</p>`, contentText: body } });
   mocks.prefill.mockImplementation(() => ({ title: "GMK CYL Benthic", description: `<p>${body}</p>`, images: [] }));
   mocks.mirror.mockImplementation(async (description, images) => ({ description, images }));
@@ -65,7 +65,7 @@ async function run(opts?: Parameters<typeof runGeekhackAutoImport>[0]) {
 describe("runGeekhackAutoImport delayed approvals", () => {
   it("imports an unseen lower topic ID despite a higher imported ID, once across boards and repeated runs", async () => {
     expect(await run()).toEqual({ scanned: 2, imported: 1, skipped: 1, errors: [] });
-    expect(mocks.scan.mock.calls).toEqual([[70, 3], [132, 3]]);
+    expect(mocks.scan.mock.calls).toEqual([[132, 3], [70, 3]]);
     expect(mocks.fetchThread).toHaveBeenCalledExactlyOnceWith(benthic.url);
     expect(mocks.project.create).toHaveBeenCalledTimes(1);
     expect(mocks.project.create.mock.calls[0][0].data.links.create[0].url).toBe(benthic.url);

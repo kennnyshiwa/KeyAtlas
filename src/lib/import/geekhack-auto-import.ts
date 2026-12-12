@@ -6,7 +6,7 @@ import { isReservedProjectSlug } from "@/lib/project-slug-aliases";
  * as published KeyAtlas projects.
  *
  * Flow:
- *   1. Scan IC board (70) + GB board (132) and their sub-boards
+ *   1. Scan IC board (132) + GB board (70) and their sub-boards
  *   2. Dedup against existing projects (by URL and by normalised title)
  *   3. Fetch full thread, build prefill, mirror images
  *   4. Create project in Postgres via Prisma
@@ -42,8 +42,9 @@ import {
 import type { ProjectCategory, ProjectStatus } from "@/generated/prisma/client";
 
 // ── Board IDs ────────────────────────────────────────────────────────────────
-const IC_BOARD_ID = 70;
-const GB_BOARD_ID = 132;
+// Geekhack: board 132 = Interest Checks, board 70 = Group Buys and Preorders.
+const IC_BOARD_ID = 132;
+const GB_BOARD_ID = 70;
 
 // ── Rate-limiting ─────────────────────────────────────────────────────────────
 const DELAY_BETWEEN_FETCHES_MS = 3_000;
