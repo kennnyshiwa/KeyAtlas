@@ -21,7 +21,10 @@
     "qa:compose:scheduler": "scripts/qa-compose-scheduler.sh",
     "qa:compose:scheduler:integration": "scripts/qa-compose-scheduler-integration.sh",
     "designers:backfill": "tsx scripts/backfill-designer-profiles.ts",
-    "geekhack:mirror-images": "tsx scripts/mirror-geekhack-images.ts"
+    "geekhack:mirror-images": "tsx scripts/mirror-geekhack-images.ts",
+    "e2e:seed": "tsx e2e/seed.ts",
+    "e2e:importer": "tsx e2e/importer/importer-check.ts",
+    "test:e2e": "playwright test"
   },
   "prisma": {
     "seed": "npx tsx --tsconfig tsconfig.seed.json prisma/seed.ts"
@@ -70,6 +73,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.16.0",
