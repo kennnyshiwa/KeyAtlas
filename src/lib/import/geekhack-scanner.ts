@@ -2,7 +2,7 @@
  * geekhack-scanner.ts
  *
  * Scans Geekhack board listing pages to discover topic IDs, titles, and sub-boards.
- * Handles both top-level boards (IC=70, GB=132) and their nested sub-boards.
+ * Handles both top-level boards (IC=132, GB=70) and their nested sub-boards.
  */
 
 export interface GeekhackTopicEntry {
@@ -293,7 +293,7 @@ export function parseSubBoardIds(html: string): number[] {
 /**
  * Scan a single board for topics across multiple pages.
  *
- * @param boardId   - SMF board ID (e.g. 70 for IC, 132 for GB)
+ * @param boardId   - SMF board ID (e.g. 132 for IC, 70 for GB)
  * @param maxPages  - How many listing pages to fetch (default 3 = up to 60 topics)
  */
 export async function scanBoardPages(
