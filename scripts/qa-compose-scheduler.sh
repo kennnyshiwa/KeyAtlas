@@ -3,6 +3,9 @@ set -eu
 
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 sentinel='compose-scheduler-wiring-sentinel'
+# docker-compose.prod.yml requires these; QA uses throwaway values generated per run.
+export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+export MEILISEARCH_API_KEY="$(openssl rand -hex 16)"
 
 NOTIFICATION_JOB_SECRET="$sentinel" \
   docker compose -f "$repo_dir/docker-compose.prod.yml" config --format json \

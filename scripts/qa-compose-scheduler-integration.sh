@@ -4,6 +4,9 @@ set -eu
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 project="keyatlas-scheduler-qa-$$"
 sentinel='compose-integration-sentinel'
+# docker-compose.prod.yml requires these; QA uses throwaway values generated per run.
+export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+export MEILISEARCH_API_KEY="$(openssl rand -hex 16)"
 
 cleanup() {
   NOTIFICATION_JOB_SECRET="$sentinel" docker compose \
