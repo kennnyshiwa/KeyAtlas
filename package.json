@@ -89,6 +89,9 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
+    "effect": "^3.22.1",
+    "cross-spawn": "^7.1.1",
+    "vite": "~8.3.7",
     "@auth/core": {
       "nodemailer": "$nodemailer"
     },
