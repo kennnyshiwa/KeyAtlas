@@ -22,7 +22,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://keyatlas:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-keyatlas}?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       MEILISEARCH_HOST: ${MEILISEARCH_HOST:-http://meilisearch:7700}
-      MEILISEARCH_API_KEY: ${MEILISEARCH_API_KEY:-keyatlas_prod_master_key}
+      MEILISEARCH_API_KEY: ${MEILISEARCH_API_KEY:?MEILISEARCH_API_KEY must be set}
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
       AUTH_SECRET: ${AUTH_SECRET}
       APP_URL: ${APP_URL:-http://localhost:3000}
@@ -107,7 +107,7 @@ services:
     image: getmeili/meilisearch:v1.12
     restart: unless-stopped
     environment:
-      MEILI_MASTER_KEY: ${MEILISEARCH_API_KEY:-keyatlas_prod_master_key}
+      MEILI_MASTER_KEY: ${MEILISEARCH_API_KEY:?MEILISEARCH_API_KEY must be set}
       MEILI_ENV: production
     volumes:
       - keyatlas_meilisearch_data:/meili_data
