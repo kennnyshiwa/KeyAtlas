@@ -15,7 +15,125 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  e2e:
+    name: E2E gate (Playwright + Geekhack importer)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: keyatlas
+          POSTGRES_PASSWORD: REDACTED
+          POSTGRES_DB: keyatlas_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U keyatlas"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      meilisearch:
+        image: getmeili/meilisearch:v1.12
+        env:
+          MEILI_MASTER_KEY: REDACTED
+          MEILI_ENV: development
+          MEILI_NO_ANALYTICS: "true"
+        ports:
+          - 7700:7700
+    env:
+      # Ephemeral CI services only. The seed and importer check refuse any
+      # database that is not local and named *_e2e.
+      DATABASE_URL: postgresql://keyatlas:REDACTED@localhost:5432/keyatlas_e2e?schema=public
+      REDIS_URL: redis://localhost:6379
+      MEILISEARCH_HOST: http://localhost:7700
+      MEILISEARCH_API_KEY: REDACTED
+      AUTH_SECRET: REDACTED
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      APP_URL: http://localhost:3000
+      E2E_BASE_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Wait for Meilisearch
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:7700/health && exit 0
+            sleep 2
+          done
+          echo "Meilisearch did not become healthy" && exit 1
+
+      - name: Migrate and seed test database
+        run: |
+          npx prisma migrate deploy
+          npm run e2e:seed
+
+      - name: Build app
+        run: npm run build
+
+      - name: Start app (standalone server, as in production)
+        run: |
+          cp -r .next/static .next/standalone/.next/
+          cp -r public .next/standalone/
+          (cd .next/standalone && PORT=3000 HOSTNAME=127.0.0.1 nohup node server.js > "$RUNNER_TEMP/server.log" 2>&1 &)
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3000/api/health && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - name: Geekhack importer check (recorded fixtures, no live Geekhack)
+        run: npm run e2e:importer
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright smoke tests
+        run: npx playwright test
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            ${{ runner.temp }}/server.log
+          retention-days: 7
+
   build-and-push:
+    needs: e2e
     runs-on: ubuntu-latest
     permissions:
       contents: read
