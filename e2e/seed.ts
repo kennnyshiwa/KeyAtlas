@@ -9,6 +9,7 @@ import {
   configureVendorsIndex,
   projectToSearchDocument,
 } from "../src/lib/meilisearch";
+import { requireEnv } from "./support/env";
 import { assertLocalE2eDatabase } from "./support/test-db-guard";
 import { E2E_ADMIN, E2E_IMPORTER_USER_ID, E2E_PROJECTS, E2E_USER } from "./support/seed-data";
 
@@ -25,7 +26,7 @@ async function main() {
       create: { ...E2E_ADMIN, role: "ADMIN", emailVerified: verifiedAt },
     });
 
-    const passwordHash = await hashPassword(E2E_USER.password);
+    const passwordHash = await hashPassword(requireEnv("E2E_USER_PASSWORD"));
     await prisma.user.upsert({
       where: { id: E2E_USER.id },
       update: { passwordHash, emailVerified: verifiedAt, bannedAt: null, forcePasswordReset: false },

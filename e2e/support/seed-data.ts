@@ -1,7 +1,6 @@
 export const E2E_USER = {
   id: "e2e-user",
   email: "e2e-user@keyatlas.test",
-  password: "REDACTED",
   username: "e2e-user",
   name: "E2E User",
 };
