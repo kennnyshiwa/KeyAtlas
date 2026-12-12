@@ -21,53 +21,45 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: keyatlas
-          POSTGRES_PASSWORD: REDACTED
-          POSTGRES_DB: keyatlas_e2e
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U keyatlas"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-      meilisearch:
-        image: getmeili/meilisearch:v1.12
-        env:
-          MEILI_MASTER_KEY: REDACTED
-          MEILI_ENV: development
-          MEILI_NO_ANALYTICS: "true"
-        ports:
-          - 7700:7700
     env:
-      # Ephemeral CI services only. The seed and importer check refuse any
-      # database that is not local and named *_e2e.
-      DATABASE_URL: postgresql://keyatlas:REDACTED@localhost:5432/keyatlas_e2e?schema=public
-      REDIS_URL: redis://localhost:6379
-      MEILISEARCH_HOST: http://localhost:7700
-      MEILISEARCH_API_KEY: REDACTED
-      AUTH_SECRET: REDACTED
-      AUTH_URL: http://localhost:3000
-      AUTH_TRUST_HOST: "true"
-      APP_URL: http://localhost:3000
       E2E_BASE_URL: http://localhost:3000
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Every secret below is generated for this run only and never stored. The
+      # seed and importer check also refuse any database that is not local and
+      # named *_e2e.
+      - name: Generate per-run test secrets
+        run: |
+          for name in E2E_DB_PASSWORD E2E_USER_PASSWORD AUTH_SECRET MEILISEARCH_API_KEY; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+          echo "DATABASE_URL=postgresql://keyatlas:$(grep '^E2E_DB_PASSWORD=' "$GITHUB_ENV" | cut -d= -f2)@localhost:5432/keyatlas_e2e?schema=public" >> "$GITHUB_ENV"
+          {
+            echo "REDIS_URL=redis://localhost:6379"
+            echo "MEILISEARCH_HOST=http://localhost:7700"
+            echo "AUTH_URL=http://localhost:3000"
+            echo "AUTH_TRUST_HOST=true"
+            echo "APP_URL=http://localhost:3000"
+          } >> "$GITHUB_ENV"
+
+      - name: Start Postgres, Redis and Meilisearch (versions match production)
+        run: |
+          docker run -d --name e2e-postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=keyatlas -e POSTGRES_PASSWORD="$E2E_DB_PASSWORD" -e POSTGRES_DB=keyatlas_e2e \
+            postgres:17-alpine
+          docker run -d --name e2e-redis -p 127.0.0.1:6379:6379 redis:7-alpine
+          docker run -d --name e2e-meili -p 127.0.0.1:7700:7700 \
+            -e MEILI_MASTER_KEY="$MEILISEARCH_API_KEY" -e MEILI_ENV=development -e MEILI_NO_ANALYTICS=true \
+            getmeili/meilisearch:v1.12
+          for i in $(seq 1 30); do
+            docker exec e2e-postgres pg_isready -h 127.0.0.1 -U keyatlas -d keyatlas_e2e && break
+            sleep 2
+          done
 
       - name: Set up Node
         uses: actions/setup-node@v4
