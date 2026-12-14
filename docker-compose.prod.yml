@@ -15,10 +15,6 @@ services:
       NODE_ENV: production
       PORT: 3000
       UPLOAD_DIR: ${UPLOAD_DIR:-public/uploads}
-      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
-      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
-      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
-      CLOUDFLARE_ACCOUNT_HASH: ${CLOUDFLARE_ACCOUNT_HASH:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://keyatlas:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-keyatlas}?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       MEILISEARCH_HOST: ${MEILISEARCH_HOST:-http://meilisearch:7700}
@@ -50,6 +46,16 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_ACCOUNT_HASH: ${CLOUDFLARE_ACCOUNT_HASH:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      GEEKHACK_IMPORT_USER_ID: ${GEEKHACK_IMPORT_USER_ID:-}
+      CRON_SECRET: ${CRON_SECRET:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
     volumes:
       - keyatlas_uploads_data:/app/public/uploads
     healthcheck:
@@ -58,23 +64,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-
-  scheduler:
-    image: alpine:3.20
-    restart: unless-stopped
-    depends_on:
-      app:
-        condition: service_healthy
-    entrypoint: /bin/sh
-    command:
-      - -c
-      - |
-        printf '%s%s\n' "$${NOTIFICATION_JOB_SCHEDULE}" ' wget -qO- --header="Authorization: Bearer $${NOTIFICATION_JOB_SECRET}" --post-data= http://app:3000/api/internal/notifications/gb-ending-soon 2>&1' > /etc/crontabs/root
-        echo "scheduler: cron installed, waiting..."
-        crond -f -l 2
-    environment:
-      NOTIFICATION_JOB_SECRET: ${NOTIFICATION_JOB_SECRET:?NOTIFICATION_JOB_SECRET is required}
-      NOTIFICATION_JOB_SCHEDULE: ${NOTIFICATION_JOB_SCHEDULE:-0 14 * * *}
 
   postgres:
     image: postgres:17-alpine
@@ -116,6 +105,64 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+
+  scheduler:
+    image: alpine:3.20
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        printf '%s%s\n' "$${NOTIFICATION_JOB_SCHEDULE}" ' wget -qO- --header="Authorization: Bearer $${NOTIFICATION_JOB_SECRET}" --post-data= http://app:3000/api/internal/notifications/gb-ending-soon 2>&1' > /etc/crontabs/root
+        echo "scheduler: cron installed, waiting..."
+        crond -f -l 2
+    environment:
+      NOTIFICATION_JOB_SECRET: ${NOTIFICATION_JOB_SECRET:?NOTIFICATION_JOB_SECRET is required}
+      NOTIFICATION_JOB_SCHEDULE: ${NOTIFICATION_JOB_SCHEDULE:-0 14 * * *}
+
+  # Geekhack scan -> enrich -> image-mirror retry triggers. Replaces the OpenClaw jobs.
+  # Runs on America/New_York wall-clock time (DST-aware); the notification scheduler above stays on UTC.
+  # CRON_SECRET is read from the container environment at run time and is never written into the crontab.
+  geekhack-cron:
+    image: alpine:3.20
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        cat > /usr/local/bin/gh-trigger <<'SCRIPT'
+        #!/bin/sh
+        # usage: gh-trigger <name> <path?query> <timeout-seconds>
+        name="$$1"; path="$$2"; limit="$$3"
+        log() { echo "[geekhack-cron] $$name $$*" > /proc/1/fd/1; }
+        if [ -z "$$CRON_SECRET" ]; then log "skipped: CRON_SECRET is empty"; exit 1; fi
+        exec 9>/tmp/geekhack-cron.lock
+        if ! flock -n 9; then log "skipped: another trigger is still running"; exit 1; fi
+        log "start"
+        out=$$(wget -qO- -T "$$limit" --header="Authorization: Bearer $$CRON_SECRET" "http://app:3000$$path" 2>&1)
+        rc=$$?
+        log "rc=$$rc $$(printf '%s' "$$out" | cut -c1-1500)"
+        exit "$$rc"
+        SCRIPT
+        chmod +x /usr/local/bin/gh-trigger
+        cat > /etc/crontabs/root <<'CRON'
+        0 8,20 * * * /usr/local/bin/gh-trigger scan "/api/cron/geekhack-scan?maxPages=3" 600
+        30 8,20 * * * /usr/local/bin/gh-trigger enrich "/api/cron/geekhack-enrich?batchSize=100" 600
+        40 3,9,15,21 * * * /usr/local/bin/gh-trigger image-retry "/api/cron/image-mirror-retry?limit=25" 420
+        CRON
+        echo "geekhack-cron: crontab installed (TZ=$$TZ), waiting..."
+        exec crond -f -l 2
+    environment:
+      TZ: America/New_York
+      CRON_SECRET: ${CRON_SECRET:-}
+    volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
 
 volumes:
   keyatlas_postgres_data:
